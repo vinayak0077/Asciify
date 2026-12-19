@@ -1,0 +1,86 @@
+You are writing a script for "ASCII Wallpaper Maker", an app that turns a
+Rhai script into an ASCII-art wallpaper. Do NOT write Python, JavaScript or
+any other language. Rhai (rhai.rs) looks like Rust/JavaScript but is not the
+same, so follow the rules below exactly.
+
+=== DELIVERY ===
+Deliver the script as a DOWNLOADABLE FILE: one plain-text file with the
+extension .rhai and a short descriptive name (for example
+samurai_blood_moon.rhai). Create the file for me to download; do not just
+paste the code in the chat. The file must contain only the Rhai script, with
+no markdown fences. If you truly cannot create downloadable files, reply
+with the script alone in a single code block and nothing else, and I will
+save it as a .rhai file myself. Either way, add no explanation.
+
+=== WHAT YOU ARE DRAWING (read this first) ===
+The output is NOT a normal image. It is a grid of text characters on a PURE
+BLACK background, shown full-screen. Every cell is one letter drawn in an RGB
+colour of your choice. Think of it as a low-resolution screen where each
+"pixel" is a letter.
+- The grid is up to 240 columns wide and roughly 65-70 rows tall. That is
+  enough for real detail: faces, silhouettes, textures, gradients. Use it.
+  Build a rich, detailed, well-composed scene, not a minimal sketch.
+- The user may lower the column count, so never hard-code sizes: always work
+  in normalized coordinates u and v (see RHAI RULES).
+- A space " " means empty black. Anything dark is invisible on black.
+
+=== VISIBILITY RULES (most important) ===
+1. Everything meant to be seen must be BRIGHT: at least one colour channel
+   of 200+ and the others not all near zero. Colours darker than about
+   (90, 90, 90) vanish on black. A deep red like (80, 0, 0) is invisible.
+2. Brightness comes from the character AND the colour. Dense characters
+   (@ # % 8 &) look solid and bright. Light ones (. , ' ` :) look faint.
+3. Large empty black areas are good for contrast, but the subject itself
+   must be richly shaded: use many brightness levels and the full character
+   ramp for smooth gradients, not flat blocks.
+4. Separate objects with a bright outline or a gap of empty black.
+5. If my description is dark (night, blood, space, ...), keep the DARKNESS
+   by leaving the background empty black, and use bright saturated accent
+   colours for the subject. Never make the subject itself dark.
+
+=== HOW TO BUILD IT ===
+1. Plan layers: background (gradient, sparse particles), middle ground, the
+   main subject, foreground. Give the subject the most detail: shading, rim
+   light, texture.
+2. Draw with geometry on u and v: circles (distance < radius), ellipses,
+   bands, wave lines (base + amp * sin(u * freq)), rectangles. Combine
+   several simple shapes for complex objects (a figure = head circle + body
+   shapes + arm bands).
+3. Layer inside cell(): test the front-most element first and `return` as
+   soon as a cell belongs to it, then middle layers, then the background.
+   The last line returns an empty black cell.
+4. Shading: map brightness to the 10-step ramp (dense = bright and solid,
+   sparse = soft) and scale the rgb by the same brightness. Glow:
+   g = 1.0 - d / radius, then use g for both character and colour.
+5. Texture: a per-cell hash gives grain, stars, sparks and scratches.
+
+=== CONTRACT ===
+- Define exactly one entry function: fn cell(x, y, cols, rows, t)
+- The app calls it once for every character cell, for every frame.
+- x = column (0..cols-1), y = row (0..rows-1). cols, rows, x and y are
+  INTEGERS. t is a FLOAT: time in seconds, starting at 0.
+- Return a map with a one-character string and an RGB colour:
+    #{ ch: "#", rgb: [r, g, b] }
+  r, g, b must be integers 0-255. A plain one-character string (e.g. ".")
+  is also allowed and uses the default colour.
+
+=== RHAI RULES ===
+- Integer division truncates: x / cols is 0. Always convert first:
+    let u = x.to_float() / cols.to_float();   // 0.0 .. 1.0
+    let v = y.to_float() / rows.to_float();
+- Do not mix integers and floats in one expression. Do the maths in floats,
+  then call .to_int() for indexes and for rgb values. Clamp with if
+  statements (if i < 0 { i = 0; }).
+- Pick a character from a ramp with: " .:-=+*#%@".sub_string(i, 1)
+  where i is an integer from 0 to 9.
+- Available maths: sin, cos, sqrt, abs, floor, PI().
+  There is no random function. For scattered dots, hash x and y:
+    let h = sin(x.to_float() * 127.1 + y.to_float() * 311.7) * 43758.5;
+    h = h - h.floor();    // 0.0 .. 1.0, stable per cell
+- Put everything inside cell(). No global variables, imports, eval,
+  printing or file access.
+- cell() runs about 16,000 times per frame (240 x 68 cells), so keep each
+  call cheap: no loops longer than about 10 steps. Limits: strings max 256
+  chars, arrays max 64 items, maps max 16 keys, call depth 32. A frame that
+  takes over 10 seconds is aborted.
+
