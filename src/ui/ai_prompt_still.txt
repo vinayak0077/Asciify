@@ -1,0 +1,50 @@
+=== STILL WALLPAPER MODE ===
+This is ONE still image, like a poster. Do NOT use t at all: ignore that
+parameter, so every frame is identical. Spend all effort on composition,
+detail and shading.
+
+EXAMPLE (red moon with glow, stars and a mountain ridge; t is unused):
+fn cell(x, y, cols, rows, t) {
+    let u = x.to_float() / cols.to_float();
+    let v = y.to_float() / rows.to_float();
+
+    // 1) Mountains in front: black body with a bright rim line on top
+    let ridge = 0.74 + 0.06 * sin(u * 8.0) + 0.03 * sin(u * 21.0 + 1.0);
+    if v > ridge + 0.025 {
+        return #{ ch: " ", rgb: [0, 0, 0] };
+    }
+    if v > ridge {
+        return #{ ch: "#", rgb: [255, 90, 70] };
+    }
+
+    // 2) Moon: solid bright disc (1.78 = 16:9 correction so it is round)
+    let dx = (u - 0.68) * 1.78;
+    let dy = v - 0.34;
+    let d = sqrt(dx * dx + dy * dy);
+    if d < 0.11 {
+        return #{ ch: "@", rgb: [255, 200, 180] };
+    }
+
+    // 3) Glow around the moon, fading with distance but staying visible
+    if d < 0.30 {
+        let g = 1.0 - (d - 0.11) / 0.19;    // 1.0 near the moon .. 0.0 outside
+        let i = (g * 4.0).to_int();          // 0..4
+        let c = 90.0 + 140.0 * g;
+        return #{
+            ch: " .:-=+".sub_string(i + 1, 1),
+            rgb: [c.to_int(), (c * 0.4).to_int(), (c * 0.35).to_int()]
+        };
+    }
+
+    // 4) Stars: about 1.5% of cells
+    let h = sin(x.to_float() * 127.1 + y.to_float() * 311.7) * 43758.5;
+    h = h - h.floor();
+    if h > 0.985 {
+        return #{ ch: "*", rgb: [230, 230, 230] };
+    }
+
+    // 5) Everything else: empty black sky
+    #{ ch: " ", rgb: [0, 0, 0] }
+}
+
+MY WALLPAPER DESCRIPTION:

@@ -1,0 +1,72 @@
+=== LIVE (ANIMATED) WALLPAPER MODE ===
+This wallpaper plays as a looping video. t is the time in seconds. The loop
+length is given at the bottom ("LOOP LENGTH"). Rules:
+- The animation must repeat EXACTLY every loop length, so the loop is
+  seamless. Start cell() with:  let period = 3.0;  (use the LOOP LENGTH
+  given below) and  let ph = 6.2832 * t / period;  Then drive all motion
+  only with sin/cos of ph times a WHOLE number: ph, 2.0 * ph, 3.0 * ph.
+- Anything that travels (rain, embers, clouds, scrolling) must wrap: move a
+  whole number of screen heights or widths per loop (see the example).
+- Animate 2-4 things (pulsing glow, drifting particles, twinkling, waving).
+  Keep big shapes still so the image stays readable. Change values
+  smoothly; do not re-randomise cells every frame (that looks like flicker).
+- Do not use t in any other way (no t * t, no growth without bound).
+
+EXAMPLE (red moon with pulsing glow, rising embers and twinkling stars):
+fn cell(x, y, cols, rows, t) {
+    let period = 3.0;                    // loop length in seconds
+    let ph = 6.2832 * t / period;        // 0 .. 2*PI once per loop
+    let u = x.to_float() / cols.to_float();
+    let v = y.to_float() / rows.to_float();
+
+    // 1) Mountains in front (static): black body with a bright rim line
+    let ridge = 0.74 + 0.06 * sin(u * 8.0) + 0.03 * sin(u * 21.0 + 1.0);
+    if v > ridge + 0.025 {
+        return #{ ch: " ", rgb: [0, 0, 0] };
+    }
+    if v > ridge {
+        return #{ ch: "#", rgb: [255, 90, 70] };
+    }
+
+    // 2) Moon (static): solid bright disc (1.78 = 16:9 correction)
+    let dx = (u - 0.68) * 1.78;
+    let dy = v - 0.34;
+    let d = sqrt(dx * dx + dy * dy);
+    if d < 0.11 {
+        return #{ ch: "@", rgb: [255, 200, 180] };
+    }
+
+    // 3) Glow pulses once per loop and stays visible
+    if d < 0.30 {
+        let g = 1.0 - (d - 0.11) / 0.19;
+        let i = (g * 4.0).to_int();
+        let c = (110.0 + 120.0 * g) * (0.9 + 0.1 * sin(ph));
+        return #{
+            ch: " .:-=+".sub_string(i + 1, 1),
+            rgb: [c.to_int(), (c * 0.4).to_int(), (c * 0.35).to_int()]
+        };
+    }
+
+    // 4) Embers rise exactly one full screen height per loop (wraps)
+    let ry = (y + (t / period * rows.to_float()).to_int()) % rows;
+    let e = sin(x.to_float() * 91.7 + ry.to_float() * 173.3) * 43758.5;
+    e = e - e.floor();
+    if e > 0.985 {
+        return #{ ch: ".", rgb: [255, 150, 40] };
+    }
+
+    // 5) Stars twinkle twice per loop (2.0 * ph)
+    let h = sin(x.to_float() * 127.1 + y.to_float() * 311.7) * 43758.5;
+    h = h - h.floor();
+    if h > 0.985 {
+        let k = 0.7 + 0.3 * sin(2.0 * ph + h * 200.0);
+        let b = (255.0 * k).to_int();
+        return #{ ch: "*", rgb: [b, b, b] };
+    }
+
+    // 6) Everything else: empty black sky
+    #{ ch: " ", rgb: [0, 0, 0] }
+}
+
+LOOP LENGTH (seconds): 3
+MY WALLPAPER DESCRIPTION:

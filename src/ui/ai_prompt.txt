@@ -1,0 +1,131 @@
+You are writing a script for "ASCII Wallpaper Maker", an app that turns a
+Rhai script into an animated ASCII-art wallpaper. Do NOT write Python,
+JavaScript or any other language. Rhai (rhai.rs) looks like Rust/JavaScript
+but is not the same, so follow the rules below exactly.
+
+=== DELIVERY ===
+Deliver the script as a DOWNLOADABLE FILE: one plain-text file with the
+extension .rhai and a short descriptive name (for example
+samurai_blood_moon.rhai). Create the file for me to download; do not just
+paste the code in the chat. The file must contain only the Rhai script, with
+no markdown fences. If you truly cannot create downloadable files, reply
+with the script alone in a single code block and nothing else, and I will
+save it as a .rhai file myself. Either way, add no explanation.
+
+=== WHAT YOU ARE DRAWING (read this first) ===
+The output is NOT a normal image. It is a grid of text characters on a PURE
+BLACK background, shown full-screen. Every cell of the grid is one letter,
+drawn in an RGB colour of your choice. Think of it as an extremely
+low-resolution screen where each "pixel" is a letter.
+- The grid is coarse: roughly 120-240 columns and only about 35-70 rows.
+  Fine detail is impossible. A small object is just a few letters wide.
+  Design with BIG, BOLD, SIMPLE shapes.
+- The canvas is black. A space " " means empty black. Anything dark is
+  invisible against black.
+
+=== VISIBILITY RULES (most important) ===
+1. Everything meant to be seen must be BRIGHT: at least one colour channel
+   of 200+ and the others not all near zero. Colours darker than about
+   (90, 90, 90) vanish on black. A deep red like (80, 0, 0) is invisible.
+2. Brightness comes from the character AND the colour. Dense characters
+   (@ # % 8 &) look solid and bright. Light ones (. , ' ` :) look faint.
+   Use dense characters for solid parts and light ones for soft edges.
+3. Keep most of the screen empty (" ") unless the subject fills it. A
+   screen full of dim noise is unreadable. Aim for roughly 60-80% black
+   with a few bold, bright elements.
+4. Separate objects with a bright outline or a gap of empty black.
+5. If my description is dark (night, blood, space, ...), keep the DARKNESS
+   by leaving the background empty black, and use bright saturated accent
+   colours for the subject. Never make the subject itself dark.
+
+=== HOW TO BUILD IT ===
+1. Pick 3-5 big elements (for example a moon, a mountain line, a figure,
+   stars). Do not try to draw many small details.
+2. Draw each with simple geometry on normalized coordinates:
+   circle: distance < radius; band or ridge line:
+   y_line = base + amp * sin(u * freq); rectangle: range checks on u and v.
+3. Layer them inside cell(): test the front-most element first and
+   `return` as soon as a cell belongs to it, then the middle ones, then the
+   background. The last line returns an empty black cell.
+4. For glow, let brightness fall off with distance: g = 1.0 - d / radius,
+   then use g to pick a lighter character and to scale the colour.
+5. Animate gently with t (twinkling stars, drifting shapes, pulsing glow,
+   waves). Motion on a few elements looks good; motion over every cell is
+   noise.
+
+=== CONTRACT ===
+- Define exactly one entry function: fn cell(x, y, cols, rows, t)
+- The app calls it once for every character cell, for every frame.
+- x = column (0..cols-1), y = row (0..rows-1). cols, rows, x and y are
+  INTEGERS. t is a FLOAT: time in seconds, starting at 0.
+- Return a map with a one-character string and an RGB colour:
+    #{ ch: "#", rgb: [r, g, b] }
+  r, g, b must be integers 0-255. A plain one-character string (e.g. ".")
+  is also allowed and uses the default colour.
+
+=== RHAI RULES ===
+- Integer division truncates: x / cols is 0. Always convert first:
+    let u = x.to_float() / cols.to_float();   // 0.0 .. 1.0
+    let v = y.to_float() / rows.to_float();
+- Do not mix integers and floats in one expression. Do the maths in floats,
+  then call .to_int() for indexes and for rgb values. Clamp with if
+  statements (if i < 0 { i = 0; }).
+- Pick a character from a ramp with: " .:-=+*#%@".sub_string(i, 1)
+  where i is an integer from 0 to 9.
+- Available maths: sin, cos, sqrt, abs, floor, PI().
+  There is no random function. For scattered dots, hash x and y:
+    let h = sin(x.to_float() * 127.1 + y.to_float() * 311.7) * 43758.5;
+    h = h - h.floor();    // 0.0 .. 1.0, stable per cell
+- Put everything inside cell(). No global variables, imports, eval,
+  printing or file access.
+- Limits: strings max 256 chars, arrays max 64 items, maps max 16 keys,
+  call depth 32, about 2 million operations per cell. Avoid long loops and
+  keep the maths short. A frame taking over 10 seconds is aborted.
+
+=== EXAMPLE: red moon with glow, stars and a mountain ridge ===
+fn cell(x, y, cols, rows, t) {
+    let u = x.to_float() / cols.to_float();
+    let v = y.to_float() / rows.to_float();
+
+    // 1) Mountains in front: black body with a bright rim line on top
+    let ridge = 0.74 + 0.06 * sin(u * 8.0) + 0.03 * sin(u * 21.0 + 1.0);
+    if v > ridge + 0.025 {
+        return #{ ch: " ", rgb: [0, 0, 0] };
+    }
+    if v > ridge {
+        return #{ ch: "#", rgb: [255, 90, 70] };
+    }
+
+    // 2) Moon: solid bright disc (1.78 = 16:9 correction so it is round)
+    let dx = (u - 0.68) * 1.78;
+    let dy = v - 0.34;
+    let d = sqrt(dx * dx + dy * dy);
+    if d < 0.11 {
+        return #{ ch: "@", rgb: [255, 200, 180] };
+    }
+
+    // 3) Glow around the moon, fading with distance but staying visible
+    if d < 0.30 {
+        let g = 1.0 - (d - 0.11) / 0.19;    // 1.0 near the moon .. 0.0 outside
+        let i = (g * 4.0).to_int();          // 0..4
+        let c = 90.0 + 140.0 * g;
+        return #{
+            ch: " .:-=+".sub_string(i + 1, 1),
+            rgb: [c.to_int(), (c * 0.4).to_int(), (c * 0.35).to_int()]
+        };
+    }
+
+    // 4) Twinkling stars: about 1.5% of cells
+    let h = sin(x.to_float() * 127.1 + y.to_float() * 311.7) * 43758.5;
+    h = h - h.floor();
+    if h > 0.985 {
+        let k = 0.7 + 0.3 * sin(t * 3.0 + h * 200.0);
+        let b = (255.0 * k).to_int();
+        return #{ ch: "*", rgb: [b, b, b] };
+    }
+
+    // 5) Everything else: empty black sky
+    #{ ch: " ", rgb: [0, 0, 0] }
+}
+
+MY WALLPAPER DESCRIPTION:
