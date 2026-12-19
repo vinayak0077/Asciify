@@ -1,0 +1,42 @@
+name: Release
+
+# Runs when you push a tag like v0.1.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download FFmpeg (not stored in the repo)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path assets | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg_tmp
+          Copy-Item (Get-ChildItem -Recurse ffmpeg_tmp -Filter ffmpeg.exe | Select-Object -First 1).FullName assets/ffmpeg.exe
+
+      - name: Build
+        run: cargo build --release
+
+      - name: Package
+        shell: pwsh
+        run: |
+          # Package name comes from Cargo.toml; if your exe isn't awm.exe, change it here
+          $exe = Get-ChildItem target/release -Filter *.exe | Where-Object { $_.Name -notmatch "build" } | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path dist/Asciify/assets | Out-Null
+          Copy-Item $exe.FullName dist/Asciify/Asciify.exe
+          Copy-Item assets/ffmpeg.exe dist/Asciify/assets/ffmpeg.exe
+          if (Test-Path examples) { Copy-Item examples dist/Asciify/examples -Recurse }
+          Compress-Archive -Path dist/Asciify -DestinationPath Asciify-windows-x64.zip
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Asciify-windows-x64.zip
