@@ -4,6 +4,8 @@ A fast desktop app, written in Rust, that turns images, videos, text and scripts
 
 Built with [egui/eframe](https://github.com/emilk/egui).
 
+**Try the web version: [vinayak.stream/tools/asciify](https://www.vinayak.stream/tools/asciify/)** — no install, files stay on your device.
+
 ## Features
 
 - **Drag and drop** images, videos, text files or `.rhai` scripts into the window, or browse for them.
